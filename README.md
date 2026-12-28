@@ -38,12 +38,19 @@ Example input (synthetic data):
   ],
   "claims": [
     {"id": "c1", "text": "The release adds export.", "citations": ["notes"],
+     "review_status": "needs context",
      "review_note": "Confirm the release date separately."}
   ]
 }
 ```
 
-The format is the project's own JSON contract, not an official provider response format. Source and claim IDs are 1–64 ASCII letters, numbers, underscores, dots or hyphens, starting with a letter or number. Required: sources array; nonempty claims array; source id and url; claim id, text, citations array. Optional: ledger title, source title, claim review_note. Input cap: 2 MiB. Unknown fields, malformed JSON, duplicate IDs/keys and non-HTTP(S) URLs are rejected.
+The format is the project's own JSON contract, not an official provider response format. Source and claim IDs are 1–64 ASCII letters, numbers, underscores, dots or hyphens, starting with a letter or number. Required: sources array; nonempty claims array; source id and url; claim id, text, citations array. Optional: ledger title, source title, claim review_note and review_status. Input cap: 2 MiB. Unknown fields, malformed JSON, duplicate IDs/keys and non-HTTP(S) URLs are rejected.
+
+### Human review
+
+A claim may include `review_status`, one of the exact strings `unreviewed`, `confirmed by reviewer`, `disputed` or `needs context`. If omitted, it defaults to `unreviewed`. The existing optional `review_note` can record the reviewer’s reasoning or outstanding questions. Both fields appear in JSON and Markdown; the status is supplied by the input, not assigned or verified by the tool.
+
+Review status never changes citation coverage, automated findings, or the audit's exit code. A claim marked `confirmed by reviewer` can still have missing citations; a disputed claim with no coverage findings can still exit 0. A clean report is not evidence that a human has reviewed its claims or that they are true.
 
 ### Findings
 
