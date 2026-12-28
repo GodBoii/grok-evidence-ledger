@@ -1,0 +1,13 @@
+{
+  "title": "Example release review",
+  "sources": [
+    {"id": "notes", "url": "https://example.com/releases/v2"},
+    {"id": "same-notes", "url": "https://EXAMPLE.COM:443/releases/v2#export"},
+    {"id": "guide", "url": "https://example.org/guide"}
+  ],
+  "claims": [
+    {"id": "c1", "text": "The sample release introduces an export command.", "citations": ["notes", "same-notes", "notes"]},
+    {"id": "c2", "text": "The sample release is twice as fast.", "citations": ["missing-report"]},
+    {"id": "c3", "text": "The sample release supports a new platform.", "citations": []}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "title": "Example release review",
+  "sources": [
+    {"id": "release-notes", "url": "https://example.com/releases/v2", "title": "Release notes"}
+  ],
+  "claims": [
+    {"id": "c1", "text": "The sample release introduces an export command.", "citations": ["release-notes"], "review_note": "Check the linked notes before publishing."}
+  ]
+}
