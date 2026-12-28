@@ -20,6 +20,48 @@ class AuditTests(unittest.TestCase):
                                             "sources": 1, "findings": 0})
         self.assertIn("no claim", result["limitation"])
 
+    def test_legacy_claim_is_unreviewed_even_without_findings(self):
+        report = audit(CLEAN)
+        self.assertEqual(report["findings"], [])
+        self.assertEqual(report["claims"][0]["review_status"], "unreviewed")
+        self.assertIn("**Human review:** unreviewed", markdown(report))
+        self.assertIn("user-supplied", report["limitation"])
+
+    def test_explicit_human_review_status_is_separate(self):
+        for status in ("unreviewed", "confirmed by reviewer", "disputed", "needs context"):
+            with self.subTest(status=status):
+                data = copy.deepcopy(CLEAN)
+                claim = data["claims"][0]
+                claim["review_status"] = status
+                claim["review_note"] = "<b>Needs further reading</b>"
+                report = audit(data)
+                self.assertEqual(report["claims"][0]["review_status"], status)
+                self.assertEqual(report["claims"][0]["review_note"], claim["review_note"])
+                self.assertEqual(report["summary"]["findings"], 0)
+                rendered = markdown(report)
+                self.assertIn("**Human review:** " + status, rendered)
+                self.assertIn("&lt;b&gt;", rendered)
+
+    def test_invalid_review_status_is_rejected(self):
+        for status in ("verified", "", "CONFIRMED", "confirmed by reviewer\n", None,
+                       True, [], {"status": "disputed"}):
+            with self.subTest(status=status):
+                data = copy.deepcopy(CLEAN)
+                data["claims"][0]["review_status"] = status
+                with self.assertRaisesRegex(LedgerError, r"claims\[1\]\.review_status:"):
+                    audit(data)
+
+    def test_confirmed_status_does_not_suppress_missing_citation(self):
+        data = copy.deepcopy(CLEAN)
+        data["claims"][0].update(review_status="confirmed by reviewer", citations=[])
+        report = audit(data)
+        self.assertEqual(report["claims"][0]["review_status"], "confirmed by reviewer")
+        self.assertEqual(report["summary"]["claims_with_known_source"], 0)
+        self.assertEqual([f["code"] for f in report["findings"]], ["missing-citation"])
+        self.assertEqual([f["code"] for f in report["claims"][0]["findings"]], ["missing-citation"])
+        self.assertIn("**Human review:** confirmed by reviewer", markdown(report))
+        self.assertIn("No registered citation", markdown(report))
+
     def test_review(self):
         result = audit(REVIEW)
         self.assertEqual(result["summary"], {"claims": 3, "claims_with_known_source": 1,
@@ -117,6 +159,27 @@ class CliTests(unittest.TestCase):
         result = self.run_cli(ROOT / "examples/review.json", "--format", "json")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(json.loads(result.stdout)["summary"]["findings"], 6)
+
+    def test_cli_review_status_does_not_change_audit_exit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "status.json"
+            data = copy.deepcopy(CLEAN)
+            data["claims"][0]["review_status"] = "disputed"
+            p.write_text(json.dumps(data))
+            result = self.run_cli(p, "--format", "json")
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(json.loads(result.stdout)["claims"][0]["review_status"], "disputed")
+            data["claims"][0].update(review_status="confirmed by reviewer", citations=[])
+            p.write_text(json.dumps(data))
+            result = self.run_cli(p, "--format", "json")
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(json.loads(result.stdout)["claims"][0]["review_status"],
+                             "confirmed by reviewer")
+            data["claims"][0]["review_status"] = "unknown"
+            p.write_text(json.dumps(data))
+            result = self.run_cli(p, "--format", "json")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("claims[1].review_status", result.stderr)
 
     def test_cli_invalid(self):
         with tempfile.TemporaryDirectory() as tmp:

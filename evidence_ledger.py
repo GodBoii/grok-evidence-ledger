@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 MAX_BYTES = 2 * 1024 * 1024
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z")
+REVIEW_STATUSES = ("unreviewed", "confirmed by reviewer", "disputed", "needs context")
 
 
 class LedgerError(ValueError):
@@ -117,12 +118,15 @@ def audit(document):
     covered = 0
     for index, claim in enumerate(claims, 1):
         where = f"claims[{index}]"
-        fields(claim, ("id", "text", "citations"), ("review_note",), where)
+        fields(claim, ("id", "text", "citations"), ("review_note", "review_status"), where)
         cid = identifier(claim["id"], where + ".id")
         if cid in claim_ids:
             raise LedgerError(f"{where}: duplicate claim identifier")
         claim_ids.add(cid)
         string(claim["text"], where + ".text")
+        review_status = claim.get("review_status", "unreviewed")
+        if not isinstance(review_status, str) or review_status not in REVIEW_STATUSES:
+            raise LedgerError(f"{where}.review_status: expected one of " + ", ".join(REVIEW_STATUSES))
         if "review_note" in claim:
             string(claim["review_note"], where + ".review_note")
         if not isinstance(claim["citations"], list):
@@ -152,6 +156,7 @@ def audit(document):
             flag("missing-citation", cid, "no known source URL is referenced")
         details.append({"id": cid, "text": claim["text"], "citations": valid,
                         "review_note": claim.get("review_note", ""),
+                        "review_status": review_status,
                         "findings": findings[claim_findings_before:]})
     return {
         "title": document.get("title", "Evidence ledger"),
@@ -161,7 +166,8 @@ def audit(document):
         "claims": details,
         "sources": sources,
         "unreferenced_sources": [sid for sid in source_by_id if sid not in referenced],
-        "limitation": "Citation coverage only; no claim, source quality, or URL reachability verified.",
+        "limitation": "Citation coverage only; no claim, source quality, or URL reachability verified. "
+                      "Human-review status is user-supplied and is not verified by this tool.",
     }
 
 
@@ -180,7 +186,7 @@ def markdown(report):
              "", "## Claim review"]
     for claim in report["claims"]:
         lines += ["", f'### {escaped(claim["id"])}', "", escaped(claim["text"]), "",
-                  "**Human review:** pending"]
+                  f'**Human review:** {escaped(claim.get("review_status", "unreviewed"))}']
         for sid in claim["citations"]:
             source = sources[sid]
             title = escaped(source.get("title", sid))
